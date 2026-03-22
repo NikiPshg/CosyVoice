@@ -35,7 +35,7 @@ if [ $stage -le 0 ] && [ $stop_stage -ge 0 ]; then
     if [ $(pip3 show s3tokenizer | grep -o "0\.2\.[0-9]") != "0.3.0" ]; then
         pip3 install --upgrade x_transformers s3tokenizer
     fi
-    huggingface-cli download --local-dir $huggingface_llm_local_dir yuekai/Fun-CosyVoice3-0.5B-2512-LLM-HF
+    huggingface-cli download --local-dir $huggingface_llm_local_dir diglab-tts/cosyvoice3
     huggingface-cli download --local-dir $cosyvoice3_official_model_dir yuekai/Fun-CosyVoice3-0.5B-2512-FP16-ONNX
     huggingface-cli download --local-dir $cosyvoice3_official_model_dir FunAudioLLM/Fun-CosyVoice3-0.5B-2512
 fi

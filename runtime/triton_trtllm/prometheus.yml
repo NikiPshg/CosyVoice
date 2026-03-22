@@ -1,0 +1,27 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'cosyvoice-tts'
+    environment: 'production'
+
+scrape_configs:
+  # WebSocket Server metrics
+  - job_name: 'cosyvoice-websocket'
+    static_configs:
+      - targets: ['cosyvoice-websocket-gpu1:60216']
+        labels:
+          service: 'websocket-server'
+          gpu: 'gpu1'
+    metrics_path: '/metrics'
+    scrape_interval: 5s
+
+  # Triton Server metrics
+  - job_name: 'triton-server'
+    static_configs:
+      - targets: ['cosyvoice-triton-gpu1:8002']
+        labels:
+          service: 'triton-inference'
+          gpu: 'gpu1'
+    metrics_path: '/metrics'
+    scrape_interval: 10s

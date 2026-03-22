@@ -1,8 +1,8 @@
-FROM nvcr.io/nvidia/tritonserver:25.06-trtllm-python-py3
-LABEL maintainer="zhangyuekai@foxmail.com"
+FROM nvcr.io/nvidia/tritonserver:26.01-trtllm-python-py3
 
-RUN apt-get update && apt-get install -y cmake
-RUN git clone https://github.com/pytorch/audio.git && cd audio && git checkout c670ad8 && PATH=/usr/local/cuda/bin:$PATH python3 setup.py develop
-COPY ./requirements.txt /workspace/requirements.txt
-RUN pip install -r /workspace/requirements.txt
+RUN apt-get update && apt-get install -y cmake && apt-get install -y rubberband-cli
+
+RUN pip install torch==2.9.0 torchvision==0.24.0 torchaudio==2.9.0 --index-url https://download.pytorch.org/whl/cu130
+COPY ./requirements_server.txt /workspace/requirements_server.txt
+RUN pip install -r /workspace/requirements_server.txt
 WORKDIR /workspace

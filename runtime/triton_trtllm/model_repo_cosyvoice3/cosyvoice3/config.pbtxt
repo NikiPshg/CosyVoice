@@ -55,6 +55,30 @@ input [
     name: "target_text"
     data_type: TYPE_STRING
     dims: [1]
+  },
+  {
+    name: "temperature"
+    data_type: TYPE_FP32
+    dims: [1]
+    optional: true
+  },
+  {
+    name: "top_p"
+    data_type: TYPE_FP32
+    dims: [1]
+    optional: true
+  },
+  {
+    name: "top_k"
+    data_type: TYPE_INT32
+    dims: [1]
+    optional: true
+  },
+  {
+    name: "repetition_penalty"
+    data_type: TYPE_FP32
+    dims: [1]
+    optional: true
   }
 ]
 output [
@@ -64,7 +88,6 @@ output [
     dims: [ -1 ]
   }
 ]
-
 instance_group [
   {
     count: ${bls_instance_num}

@@ -1,0 +1,11 @@
+torchcodec 
+fastapi 
+uvicorn[standard] 
+websockets 
+tritonclient[grpc] 
+git+https://github.com/NikiPshg/ruaccent 
+protobuf 
+pyrubberband 
+prometheus-client 
+uvloop 
+onnxruntime-gpu

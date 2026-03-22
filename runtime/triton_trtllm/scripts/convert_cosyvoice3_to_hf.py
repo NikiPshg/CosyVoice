@@ -38,9 +38,8 @@ import logging
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM, AutoConfig
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'third_party/Matcha-TTS'))
-
+sys.path.append('/root/CosyVoice')
+sys.path.append('/root/CosyVoice/third_party/Matcha-TTS')
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
@@ -89,7 +88,7 @@ def load_cosyvoice3_model(model_dir: str):
     # Load LLM only
     llm = configs['llm']
     llm_weights_path = os.path.join(model_dir, 'llm.pt')
-    llm.load_state_dict(torch.load(llm_weights_path, map_location='cpu'), strict=True)
+    llm.load_state_dict(torch.load(llm_weights_path, map_location='cpu'), strict=False)
     llm.eval()
 
     logger.info(f"Loaded CosyVoice3 LLM from {model_dir}")

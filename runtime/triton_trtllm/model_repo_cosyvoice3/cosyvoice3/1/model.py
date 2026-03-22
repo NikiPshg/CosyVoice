@@ -58,7 +58,7 @@ class TritonPythonModel:
         self.flow_pre_lookahead_len = 3
         self.token_hop_len = 15
         self.token_mel_ratio = 2
-        self.dynamic_chunk_strategy = model_params.get("dynamic_chunk_strategy", "exponential")
+        self.dynamic_chunk_strategy =  "time_based"
         self.logger.log_info(f"CosyVoice3 BLS initialized, decoupled={self.decoupled}, "
                              f"chunk_strategy={self.dynamic_chunk_strategy}")
 
@@ -81,7 +81,16 @@ class TritonPythonModel:
         speech_feat = speech_feat.unsqueeze(dim=0).to(self.device)
         return speech_feat
 
-    async def forward_llm_streaming(self, target_text, reference_text, prompt_speech_tokens):
+    async def forward_llm_streaming(
+        self,
+        target_text,
+        reference_text,
+        prompt_speech_tokens,
+        temperature=0.8,
+        top_p=0.95,
+        top_k=50,
+        repetition_penalty=1.1,
+    ):
         """Async generator: stream LLM tokens via httpx SSE."""
         full_text = f"{reference_text}{target_text}"
         prompt_speech_tokens_str = self._convert_speech_tokens_to_str(prompt_speech_tokens)
@@ -94,10 +103,10 @@ class TritonPythonModel:
             "model": "trt_engines_bfloat16",
             "messages": chat,
             "max_tokens": 750,
-            "temperature": 0.8,
-            "top_p": 0.95,
-            "top_k": 50,
-            "repetition_penalty": 1.1,
+            "temperature": temperature,
+            "top_p": top_p,
+            "top_k": top_k,
+            "repetition_penalty": repetition_penalty,
             "stop": ["<|eos1|>", "<|eos|>"],
             "stream": True,
         }
@@ -136,7 +145,16 @@ class TritonPythonModel:
             yield token_num
             buffer = buffer[match.end():]
 
-    async def forward_llm_offline(self, target_text, reference_text, prompt_speech_tokens):
+    async def forward_llm_offline(
+        self, 
+        target_text, 
+        reference_text, 
+        prompt_speech_tokens,
+        temperature=0.8,
+        top_p=0.95,
+        top_k=50,
+        repetition_penalty=1.1,
+    ):
         """Non-streaming LLM call, returns all speech token IDs at once."""
         full_text = f"{reference_text}{target_text}"
         prompt_speech_tokens_str = self._convert_speech_tokens_to_str(prompt_speech_tokens)
@@ -149,10 +167,10 @@ class TritonPythonModel:
             "model": "trt_engines_bfloat16",
             "messages": chat,
             "max_tokens": 750,
-            "temperature": 0.8,
-            "top_p": 0.95,
-            "top_k": 50,
-            "repetition_penalty": 1.1,
+            "temperature": temperature,
+            "top_p": top_p,
+            "top_k": top_k,
+            "repetition_penalty": repetition_penalty,
             "stop": ["<|eos1|>", "<|eos|>"],
             "stream": False,
         }
@@ -255,8 +273,7 @@ class TritonPythonModel:
         wav = pb_utils.get_input_tensor_by_name(request, "reference_wav")
         wav_len = pb_utils.get_input_tensor_by_name(request, "reference_wav_len")
 
-        reference_text = pb_utils.get_input_tensor_by_name(request, "reference_text")
-        reference_text = reference_text.as_numpy()[0][0].decode('utf-8') if reference_text is not None else ""
+        reference_text = self._get_scalar_input(request, "reference_text", b"").decode('utf-8')
         if '<|endofprompt|>' not in reference_text:
             reference_text = 'You are a helpful assistant.<|endofprompt|>' + reference_text
 
@@ -307,12 +324,18 @@ class TritonPythonModel:
         request_id = request.request_id()
         response_sender = request.get_response_sender()
 
+        input_names = [inp.name() for inp in request.inputs()]
+        self.logger.log_info(f"Processing streaming request {request_id}, inputs: {input_names}")
+        #  ['target_text', 'temperature', 'top_p', 'repetition_penalty', 'top_k']"
         try:
             prompt_speech_tokens_for_llm, prompt_speech_tokens, prompt_speech_feat, \
                 prompt_spk_embedding, reference_text = self._prepare_prompt(request)
 
-            target_text = pb_utils.get_input_tensor_by_name(request, "target_text").as_numpy()
-            target_text = target_text[0][0].decode('utf-8')
+            target_text = self._get_scalar_input(request, "target_text", b"").decode('utf-8')
+            temperature = self._get_scalar_input(request, "temperature", 0.8)
+            top_p = self._get_scalar_input(request, "top_p", 0.95)
+            top_k = self._get_scalar_input(request, "top_k", 50)
+            repetition_penalty = self._get_scalar_input(request, "repetition_penalty", 1.1)
 
             semantic_token_ids_arr = []
             token_offset = 0
@@ -326,6 +349,10 @@ class TritonPythonModel:
                 target_text=target_text,
                 reference_text=reference_text,
                 prompt_speech_tokens=prompt_speech_tokens_for_llm,
+                temperature=temperature,
+                top_p=top_p,
+                top_k=top_k,
+                repetition_penalty=repetition_penalty,
             ):
                 semantic_token_ids_arr.append(generated_id)
 
@@ -438,14 +465,21 @@ class TritonPythonModel:
         prompt_speech_tokens_for_llm, prompt_speech_tokens, prompt_speech_feat, \
             prompt_spk_embedding, reference_text = self._prepare_prompt(request)
 
-        target_text = pb_utils.get_input_tensor_by_name(request, "target_text").as_numpy()
-        target_text = target_text[0][0].decode('utf-8')
+        target_text = self._get_scalar_input(request, "target_text",  b"").decode('utf-8')
+        temperature = self._get_scalar_input(request, "temperature", 0.8)
+        top_p = self._get_scalar_input(request, "top_p", 0.95)
+        top_k = self._get_scalar_input(request, "top_k", 50)
+        repetition_penalty = self._get_scalar_input(request, "repetition_penalty", 1.1)
 
         # Get all speech tokens at once (use full untruncated prompt tokens for LLM)
         all_token_ids = await self.forward_llm_offline(
             target_text=target_text,
             reference_text=reference_text,
             prompt_speech_tokens=prompt_speech_tokens_for_llm,
+            temperature=temperature,
+            top_p=top_p,
+            top_k=top_k,
+            repetition_penalty=repetition_penalty,
         )
 
         if len(all_token_ids) == 0:
@@ -485,6 +519,15 @@ class TritonPythonModel:
                     responses.append(pb_utils.InferenceResponse(
                         error=pb_utils.TritonError(str(e))))
             return responses
+
+    def _get_scalar_input(self, request, name, default_value):
+        tensor = pb_utils.get_input_tensor_by_name(request, name)
+        if tensor is None:
+            return default_value
+        val = tensor.as_numpy().flatten()[0]
+        if hasattr(val, 'item') and not isinstance(val, (bytes, str)):
+            return val.item()
+        return val
 
     def finalize(self):
         self.logger.log_info("Finalizing CosyVoice3 BLS model")
